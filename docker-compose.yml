@@ -1,0 +1,24 @@
+services:
+  edxso-discovery:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        PRELOAD_MODEL: "true"
+    container_name: edxso-school-influencer-discovery
+    ports:
+      - "${PORT:-8501}:8501"
+    environment:
+      APP_ENV: ${APP_ENV:-production}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-sentence-transformers/all-MiniLM-L6-v2}
+      DEFAULT_TOP_K: ${DEFAULT_TOP_K:-20}
+      FEEDBACK_PATH: /app/storage/feedback.csv
+      LOG_FILE_PATH: /app/storage/system_activity.log
+      APP_ACCESS_CODE: ${APP_ACCESS_CODE:-}
+    volumes:
+      - edxso_storage:/app/storage
+    restart: unless-stopped
+
+volumes:
+  edxso_storage:

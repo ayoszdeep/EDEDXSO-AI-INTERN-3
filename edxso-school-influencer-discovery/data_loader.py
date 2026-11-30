@@ -8,13 +8,16 @@ Includes data health diagnostics, structured logging, and persistent feedback tr
 
 import os
 import re
+import threading
 import time
 from datetime import datetime
 from typing import Dict, List, Optional, Tuple, Any
 import pandas as pd
+from config import get_settings
 from logger_config import setup_logger
 
 logger = setup_logger("data_loader")
+_FEEDBACK_LOCK = threading.Lock()
 
 DEFAULT_DATA_PATH = os.path.join(
     os.path.dirname(__file__), "data", "profiles.csv"
@@ -61,7 +64,7 @@ def load_profiles(csv_path: Optional[str] = None) -> pd.DataFrame:
     Load, validate, and clean professional profiles from CSV.
     """
     start_time = time.time()
-    path = csv_path or DEFAULT_DATA_PATH
+    path = csv_path or get_settings()["data_path"] or DEFAULT_DATA_PATH
     if not os.path.exists(path):
         logger.error("Candidate dataset not found at: %s", path)
         raise FileNotFoundError(f"Candidate dataset not found at: {path}")
@@ -165,7 +168,7 @@ def save_feedback(
     feedback_file: Optional[str] = None
 ) -> None:
     """Record human feedback on discovered candidates to support continuous learning."""
-    path = feedback_file or DEFAULT_FEEDBACK_PATH
+    path = feedback_file or get_settings()["feedback_path"] or DEFAULT_FEEDBACK_PATH
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
 
     new_row = {
@@ -176,17 +179,22 @@ def save_feedback(
         "comment": comment or "",
     }
 
-    if not os.path.exists(path):
-        pd.DataFrame([new_row]).to_csv(path, index=False)
-    else:
-        pd.DataFrame([new_row]).to_csv(path, mode="a", header=False, index=False)
+    with _FEEDBACK_LOCK:
+        if not os.path.exists(path) or os.path.getsize(path) == 0:
+            pd.DataFrame([new_row]).to_csv(path, index=False)
+        else:
+            pd.DataFrame([new_row]).to_csv(path, mode="a", header=False, index=False)
 
     logger.info("Logged evaluator feedback for %s (%s): %s", candidate_name, candidate_id, feedback_type)
 
 
 def load_feedback(feedback_file: Optional[str] = None) -> pd.DataFrame:
     """Load previously recorded human feedback."""
-    path = feedback_file or DEFAULT_FEEDBACK_PATH
-    if not os.path.exists(path):
-        return pd.DataFrame(columns=["timestamp", "candidate_id", "candidate_name", "feedback_type", "comment"])
-    return pd.read_csv(path)
+    path = feedback_file or get_settings()["feedback_path"] or DEFAULT_FEEDBACK_PATH
+    cols = ["timestamp", "candidate_id", "candidate_name", "feedback_type", "comment"]
+    if not os.path.exists(path) or os.path.getsize(path) == 0:
+        return pd.DataFrame(columns=cols)
+    try:
+        return pd.read_csv(path)
+    except pd.errors.EmptyDataError:
+        return pd.DataFrame(columns=cols)

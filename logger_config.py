@@ -19,8 +19,8 @@ from typing import List, Dict, Any
 LOG_BUFFER_SIZE = 100
 _log_buffer: deque = deque(maxlen=LOG_BUFFER_SIZE)
 
-LOG_FILE_PATH = os.path.join(
-    os.path.dirname(__file__), "data", "system_activity.log"
+LOG_FILE_PATH = os.getenv("LOG_FILE_PATH", "").strip() or os.path.join(
+    os.path.dirname(__file__), "edxso-school-influencer-discovery", "data", "system_activity.log"
 )
 
 

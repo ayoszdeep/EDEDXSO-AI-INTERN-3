@@ -15,13 +15,13 @@ from collections import deque
 from datetime import datetime
 from typing import List, Dict, Any
 
+from config import get_settings
+
 # In-memory ring buffer for UI display
 LOG_BUFFER_SIZE = 100
 _log_buffer: deque = deque(maxlen=LOG_BUFFER_SIZE)
 
-LOG_FILE_PATH = os.path.join(
-    os.path.dirname(__file__), "data", "system_activity.log"
-)
+LOG_FILE_PATH = get_settings()["log_file_path"]
 
 
 class RingBufferHandler(logging.Handler):
@@ -45,6 +45,11 @@ def setup_logger(name: str = "edxso_discovery") -> logging.Logger:
     if logger.handlers:
         return logger
 
+    settings = get_settings()
+    level_name = settings.get("log_level", "INFO")
+    console_level = getattr(logging, level_name, logging.INFO)
+    log_path = settings.get("log_file_path", LOG_FILE_PATH)
+
     logger.setLevel(logging.DEBUG)
 
     # Formatter
@@ -55,14 +60,14 @@ def setup_logger(name: str = "edxso_discovery") -> logging.Logger:
 
     # 1. Console Handler
     ch = logging.StreamHandler()
-    ch.setLevel(logging.INFO)
+    ch.setLevel(console_level)
     ch.setFormatter(formatter)
     logger.addHandler(ch)
 
     # 2. File Handler
     try:
-        os.makedirs(os.path.dirname(LOG_FILE_PATH), exist_ok=True)
-        fh = logging.FileHandler(LOG_FILE_PATH, encoding="utf-8")
+        os.makedirs(os.path.dirname(os.path.abspath(log_path)), exist_ok=True)
+        fh = logging.FileHandler(log_path, encoding="utf-8")
         fh.setLevel(logging.DEBUG)
         fh.setFormatter(formatter)
         logger.addHandler(fh)
