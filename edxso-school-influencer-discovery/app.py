@@ -7,6 +7,8 @@ interactive visual analytics, dynamic hybrid ranking, live system diagnostics,
 and explainable provenance dashboard.
 """
 
+import hmac
+import html
 import json
 import os
 import sys
@@ -17,8 +19,11 @@ import altair as alt
 import streamlit as st
 
 # Add current directory to path
-sys.path.insert(0, os.path.dirname(__file__))
+APP_DIR = os.path.dirname(os.path.abspath(__file__))
+if APP_DIR not in sys.path:
+    sys.path.insert(0, APP_DIR)
 
+from config import get_settings
 from logger_config import setup_logger, get_recent_logs, clear_logs
 from data_loader import (
     load_profiles,
@@ -27,10 +32,11 @@ from data_loader import (
     load_feedback,
 )
 from profile_analyzer import analyze_profile, analysis_to_json
-from embedding_engine import create_profile_text, calculate_similarity
+from embedding_engine import create_profile_text, calculate_similarity, get_engine_status
 from ranker import rank_candidates, DEFAULT_WEIGHTS
 from explanations import generate_explanation
 
+settings = get_settings()
 logger = setup_logger("app_ui")
 
 # Page Configuration
@@ -200,8 +206,44 @@ st.markdown(
 
 # Helper function to cache loaded data
 @st.cache_data
-def get_cached_dataset():
-    return load_profiles()
+def get_cached_dataset(data_path: str):
+    return load_profiles(csv_path=data_path)
+
+
+def _get_access_code() -> str:
+    """Resolve optional deployment access code from env or Streamlit secrets."""
+    env_code = settings.get("app_access_code", "")
+    if env_code:
+        return env_code
+    try:
+        return str(st.secrets.get("APP_ACCESS_CODE", "")).strip()
+    except Exception:
+        return ""
+
+
+def _safe_int_exp(val) -> int:
+    try:
+        if val is None or pd.isna(val):
+            return 0
+        return int(float(val))
+    except (ValueError, TypeError):
+        return 0
+
+
+required_code = _get_access_code()
+if required_code and not st.session_state.get("authenticated", False):
+    st.markdown('<div class="main-header">EDXSO School Influencer Discovery Tool</div>', unsafe_allow_html=True)
+    st.markdown('<div class="sub-header">Authentication required for this deployment environment.</div>', unsafe_allow_html=True)
+    with st.form("access_gate_form"):
+        entered_code = st.text_input("Access Code", type="password")
+        auth_submit = st.form_submit_button("Unlock Dashboard", type="primary")
+        if auth_submit:
+            if hmac.compare_digest(entered_code.strip(), required_code):
+                st.session_state["authenticated"] = True
+                st.rerun()
+            else:
+                st.error("Invalid access code.")
+    st.stop()
 
 
 # Default Reference Profile (Illustrative Example from Assignment)
@@ -237,15 +279,37 @@ if "discovery_results" not in st.session_state:
 if "custom_weights" not in st.session_state:
     st.session_state["custom_weights"] = DEFAULT_WEIGHTS.copy()
 
+if "ref_form_version" not in st.session_state:
+    st.session_state["ref_form_version"] = 0
+
+NAV_OPTIONS = [
+    "📊 Dashboard Overview",
+    "👤 Reference Profile Input & AI Analysis",
+    "🔍 Discovered Influencers (Top 20+)",
+    "🗂️ Explore Candidate Dataset",
+    "🛠️ Live System Diagnostics & Logs",
+    "⚖️ Provenance, Privacy & Technical Note",
+]
+
+if "nav_choice" not in st.session_state or st.session_state["nav_choice"] not in NAV_OPTIONS:
+    st.session_state["nav_choice"] = NAV_OPTIONS[0]
+
+
+def _navigate_to(target_view: str) -> None:
+    """Safely switch sidebar navigation state before widget instantiation."""
+    st.session_state["nav_choice"] = target_view
+
 # Load Candidate Profiles
 try:
-    df_candidates = get_cached_dataset()
+    df_candidates = get_cached_dataset(settings["data_path"])
     candidates_list = df_candidates.to_dict(orient="records")
     summary = get_dataset_summary(df_candidates)
 except Exception as e:
     logger.error("Fatal error loading candidate dataset: %s", e)
     st.error(f"Error loading verified dataset: {e}")
     st.stop()
+
+engine_status = get_engine_status()
 
 # Header Section
 col_h1, col_h2 = st.columns([3, 1])
@@ -258,10 +322,10 @@ with col_h1:
     )
 with col_h2:
     st.markdown(
-        """
+        f"""
         <div style="background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 8px; padding: 0.6rem 0.9rem; text-align: right;">
             <div style="font-size: 0.78rem; font-weight: 700; color: #475569;">MODEL ARCHITECTURE</div>
-            <div style="font-size: 0.92rem; font-weight: 800; color: #2563EB;">all-MiniLM-L6-v2</div>
+            <div style="font-size: 0.92rem; font-weight: 800; color: #2563EB;">{html.escape(engine_status['model_name'])}</div>
             <div style="font-size: 0.72rem; color: #16A34A; font-weight: 600;">● DPDP Act 2023 Compliant</div>
         </div>
         """,
@@ -282,15 +346,8 @@ st.sidebar.markdown(
 
 nav_choice = st.sidebar.radio(
     "Navigation Views:",
-    [
-        "📊 Dashboard Overview",
-        "👤 Reference Profile Input & AI Analysis",
-        "🔍 Discovered Influencers (Top 20+)",
-        "🗂️ Explore Candidate Dataset",
-        "🛠️ Live System Diagnostics & Logs",
-        "⚖️ Provenance, Privacy & Technical Note",
-    ],
-    index=0,
+    NAV_OPTIONS,
+    key="nav_choice",
 )
 
 st.sidebar.divider()
@@ -299,6 +356,7 @@ if st.sidebar.button("👤 Pre-fill Dr. Amit Sharma (Demo Example)", use_contain
     st.session_state["ref_profile"] = DEFAULT_REFERENCE.copy()
     st.session_state["analysis"] = analyze_profile(st.session_state["ref_profile"])
     st.session_state["discovery_results"] = None
+    st.session_state["ref_form_version"] += 1
     logger.info("Pre-filled reference profile with Dr. Amit Sharma")
     st.sidebar.success("Loaded Dr. Amit Sharma illustrative profile!")
 
@@ -470,9 +528,12 @@ if nav_choice == "📊 Dashboard Overview":
         )
 
     st.write("")
-    if st.button("Proceed to Reference Profile Input ➡️", type="primary"):
-        st.session_state["nav_choice"] = "👤 Reference Profile Input & AI Analysis"
-        st.rerun()
+    st.button(
+        "Proceed to Reference Profile Input ➡️",
+        type="primary",
+        on_click=_navigate_to,
+        args=(NAV_OPTIONS[1],),
+    )
 
 
 # ==============================================================================
@@ -485,14 +546,15 @@ elif nav_choice == "👤 Reference Profile Input & AI Analysis":
         "The AI will extract structured indicators, taxonomies, and school indicators."
     )
 
+    ver = st.session_state["ref_form_version"]
     with st.form("reference_form"):
         col_f1, col_f2 = st.columns(2)
         with col_f1:
-            ref_name = st.text_input("Full Name *", value=st.session_state["ref_profile"].get("name", ""))
-            ref_role = st.text_input("Current Position / Job Title *", value=st.session_state["ref_profile"].get("current_role", ""))
-            ref_org = st.text_input("Current Organisation *", value=st.session_state["ref_profile"].get("organisation", ""))
-            ref_loc = st.text_input("Location (City / Region) *", value=st.session_state["ref_profile"].get("location", ""))
-            ref_li = st.text_input("LinkedIn Profile URL (Optional reference link)", value=st.session_state["ref_profile"].get("linkedin_url", ""))
+            ref_name = st.text_input("Full Name *", value=st.session_state["ref_profile"].get("name", ""), key=f"ref_name_{ver}")
+            ref_role = st.text_input("Current Position / Job Title *", value=st.session_state["ref_profile"].get("current_role", ""), key=f"ref_role_{ver}")
+            ref_org = st.text_input("Current Organisation *", value=st.session_state["ref_profile"].get("organisation", ""), key=f"ref_org_{ver}")
+            ref_loc = st.text_input("Location (City / Region) *", value=st.session_state["ref_profile"].get("location", ""), key=f"ref_loc_{ver}")
+            ref_li = st.text_input("LinkedIn Profile URL (Optional reference link)", value=st.session_state["ref_profile"].get("linkedin_url", ""), key=f"ref_li_{ver}")
 
         with col_f2:
             ref_bio = st.text_area(
@@ -500,17 +562,20 @@ elif nav_choice == "👤 Reference Profile Input & AI Analysis":
                 value=st.session_state["ref_profile"].get("biography", ""),
                 height=110,
                 help="Describe career path, leadership responsibilities, and school education work.",
+                key=f"ref_bio_{ver}",
             )
             ref_past = st.text_input(
                 "Previous Positions / Past Roles",
                 value=st.session_state["ref_profile"].get("past_roles", ""),
                 help="e.g. Former Principal of two schools, Vice Principal, Academic Director",
+                key=f"ref_past_{ver}",
             )
             ref_exp = st.text_area(
                 "School-Related Experience Details",
                 value=st.session_state["ref_profile"].get("school_experience", ""),
                 height=90,
                 help="Details on school networks, governance, management, or advisory.",
+                key=f"ref_exp_{ver}",
             )
 
         submitted = st.form_submit_button("🔍 Run AI Profile Analysis", type="primary")
@@ -554,7 +619,7 @@ elif nav_choice == "👤 Reference Profile Input & AI Analysis":
             st.metric("Consulting / Advisory", "Verified" if analysis.get("consulting_evidence") else "Not detected")
 
         st.markdown("#### Extracted Ecosystem Tags")
-        tags_html = "".join([f'<span class="tag-pill">{t}</span>' for t in analysis.get("school_ecosystem_tags", [])])
+        tags_html = "".join([f'<span class="tag-pill">{html.escape(str(t))}</span>' for t in analysis.get("school_ecosystem_tags", [])])
         st.markdown(tags_html, unsafe_allow_html=True)
 
     with col_a2:
@@ -562,9 +627,12 @@ elif nav_choice == "👤 Reference Profile Input & AI Analysis":
         st.code(analysis_to_json(analysis), language="json")
 
     st.write("")
-    if st.button("Proceed to Influencer Discovery & Ranking ➡️", type="primary"):
-        st.session_state["nav_choice"] = "🔍 Discovered Influencers (Top 20+)"
-        st.rerun()
+    st.button(
+        "Proceed to Influencer Discovery & Ranking ➡️",
+        type="primary",
+        on_click=_navigate_to,
+        args=(NAV_OPTIONS[2],),
+    )
 
 
 # ==============================================================================
@@ -575,13 +643,16 @@ elif nav_choice == "🔍 Discovered Influencers (Top 20+)":
     analysis = st.session_state["analysis"]
 
     # Active Reference Banner
+    safe_ref_name = html.escape(str(analysis.get("name", "Reference Profile") or "Reference Profile"))
+    safe_ref_family = html.escape(str(analysis.get("role_family", "N/A")))
+    safe_ref_loc = html.escape(str(analysis.get("location", "N/A")))
     st.markdown(
         f"""
         <div class="reference-banner">
             <div style="font-size: 0.78rem; font-weight: 700; color: #1E40AF; text-transform: uppercase;">ACTIVE REFERENCE PROFESSIONAL</div>
-            <div style="font-size: 1.2rem; font-weight: 800; color: #1E293B;">{analysis.get('name', 'Reference Profile')}</div>
+            <div style="font-size: 1.2rem; font-weight: 800; color: #1E293B;">{safe_ref_name}</div>
             <div style="font-size: 0.88rem; color: #475569;">
-                Role Family: <strong>{analysis.get('role_family')}</strong> &nbsp;|&nbsp; Location: <strong>{analysis.get('location')}</strong> &nbsp;|&nbsp; Target Output: <strong>Top 20+ Ranked Peers</strong>
+                Role Family: <strong>{safe_ref_family}</strong> &nbsp;|&nbsp; Location: <strong>{safe_ref_loc}</strong> &nbsp;|&nbsp; Target Output: <strong>Top 20+ Ranked Peers</strong>
             </div>
         </div>
         """,
@@ -645,7 +716,13 @@ elif nav_choice == "🔍 Discovered Influencers (Top 20+)":
         with f_col3:
             min_score_filter = st.slider("Minimum Relevance Score", min_value=0, max_value=95, value=50, step=5)
         with f_col4:
-            top_k = st.selectbox("Number of Results to Display", [20, 25, 30, 40, 50], index=0)
+            default_top_k = settings["default_top_k"]
+            top_k_options = sorted(list({20, 25, 30, 40, 50, default_top_k}))
+            top_k = st.selectbox(
+                "Number of Results to Display",
+                top_k_options,
+                index=top_k_options.index(default_top_k),
+            )
 
     # Filter candidates
     filtered_results = [
@@ -676,13 +753,13 @@ elif nav_choice == "🔍 Discovered Influencers (Top 20+)":
     elif sort_option == "Multi-School Reach":
         filtered_results.sort(key=lambda x: x.get("raw_network", 0) or 0, reverse=True)
     elif sort_option == "Experience Years":
-        filtered_results.sort(key=lambda x: x.get("experience_years") or 0, reverse=True)
+        filtered_results.sort(key=lambda x: _safe_int_exp(x.get("experience_years")), reverse=True)
 
     display_candidates = filtered_results[:top_k]
 
     st.markdown(
         f"**Showing {len(display_candidates)} of {len(ranked_candidates)} eligible candidates** "
-        f"(Filtered from 50 verified dataset records; Reference person excluded)."
+        f"(Filtered from {len(candidates_list)} verified dataset records; Reference person excluded)."
     )
 
     # Visual Score Contribution Breakdown Chart for Top 10
@@ -738,10 +815,14 @@ elif nav_choice == "🔍 Discovered Influencers (Top 20+)":
             for idx, c in enumerate(display_candidates)
         ])
         csv_bytes = export_df.to_csv(index=False).encode("utf-8")
+        safe_filename_part = "".join(
+            ch if (ch.isalnum() or ch in ("_", "-")) else "_"
+            for ch in str(analysis.get("name", "reference") or "reference")
+        ).strip("_") or "reference"
         st.download_button(
             label="📥 Export Top Discovered Candidates (CSV)",
             data=csv_bytes,
-            file_name=f"edxso_discovered_influencers_{analysis.get('name', 'reference').replace(' ', '_')}.csv",
+            file_name=f"edxso_discovered_influencers_{safe_filename_part}.csv",
             mime="text/csv",
         )
 
@@ -762,22 +843,28 @@ elif nav_choice == "🔍 Discovered Influencers (Top 20+)":
         comp_pct = cand.get("data_completeness", 90.0)
 
         with st.container():
+            safe_cand_name = html.escape(str(cand["name"]))
+            safe_cand_role = html.escape(str(cand["current_role"]))
+            safe_cand_org = html.escape(str(cand["organisation"]))
+            safe_cand_loc = html.escape(str(cand["location"]))
+            safe_cand_family = html.escape(str(cand["role_family"]))
+            safe_conf_tier = html.escape(str(cand.get("confidence_tier", "High Confidence")))
             st.markdown(
                 f"""
                 <div class="{card_class}">
                     <div style="display: flex; justify-content: space-between; align-items: flex-start;">
                         <div>
                             <span style="font-size: 1.25rem; font-weight: 800; color: #0F172A;">
-                                #{rank_idx}. {cand['name']}
+                                #{rank_idx}. {safe_cand_name}
                             </span>
                             <div style="color: #334155; font-weight: 600; font-size: 0.95rem; margin-top: 0.2rem;">
-                                {cand['current_role']} · <em>{cand['organisation']}</em>
+                                {safe_cand_role} · <em>{safe_cand_org}</em>
                             </div>
                             <div style="color: #64748B; font-size: 0.85rem; margin-top: 0.25rem;">
-                                📍 {cand['location']} &nbsp;|&nbsp; 🏷️ Role Family: <strong>{cand['role_family']}</strong>
+                                📍 {safe_cand_loc} &nbsp;|&nbsp; 🏷️ Role Family: <strong>{safe_cand_family}</strong>
                             </div>
                             <div class="confidence-pill">
-                                🛡️ {cand.get('confidence_tier', 'High Confidence')} ({comp_pct}% Data Verified)
+                                🛡️ {safe_conf_tier} ({comp_pct}% Data Verified)
                             </div>
                         </div>
                         <div style="text-align: right;">
@@ -850,8 +937,12 @@ elif nav_choice == "🔍 Discovered Influencers (Top 20+)":
                     )
                     fb_comment = st.text_input("Optional note:", key=f"fb_note_{cand['id']}", placeholder="e.g. Excellent principal transition match")
                     if st.button("Save Feedback", key=f"fb_btn_{cand['id']}"):
-                        save_feedback(cand["id"], cand["name"], fb_choice, fb_comment)
-                        st.success(f"Feedback saved for {cand['name']}!")
+                        try:
+                            save_feedback(cand["id"], cand["name"], fb_choice, fb_comment)
+                            st.success(f"Feedback saved for {cand['name']}!")
+                        except OSError as exc:
+                            logger.error("Could not persist feedback: %s", exc)
+                            st.error("Unable to write feedback to storage. Check directory permissions or FEEDBACK_PATH.")
 
 
 # ==============================================================================
@@ -860,7 +951,7 @@ elif nav_choice == "🔍 Discovered Influencers (Top 20+)":
 elif nav_choice == "🗂️ Explore Candidate Dataset":
     st.subheader("Verified Professional Dataset Explorer")
     st.markdown(
-        "Browse the curated, source-verified dataset of 50 school-education leaders, "
+        f"Browse the curated, source-verified dataset of {summary['total_records']} school-education leaders, "
         "consultants, directors, and entrepreneurs."
     )
 
@@ -877,10 +968,10 @@ elif nav_choice == "🗂️ Explore Candidate Dataset":
     if search_query:
         q = search_query.lower()
         view_df = view_df[
-            view_df["name"].str.lower().str.contains(q)
-            | view_df["current_role"].str.lower().str.contains(q)
-            | view_df["organisation"].str.lower().str.contains(q)
-            | view_df["biography"].str.lower().str.contains(q)
+            view_df["name"].str.lower().str.contains(q, regex=False, na=False)
+            | view_df["current_role"].str.lower().str.contains(q, regex=False, na=False)
+            | view_df["organisation"].str.lower().str.contains(q, regex=False, na=False)
+            | view_df["biography"].str.lower().str.contains(q, regex=False, na=False)
         ]
 
     if tag_filter != "All Tags":
@@ -916,15 +1007,16 @@ elif nav_choice == "🛠️ Live System Diagnostics & Logs":
     )
 
     # Latency & Health Cards
+    live_engine = get_engine_status()
     h_col1, h_col2, h_col3, h_col4 = st.columns(4)
     with h_col1:
-        st.metric("Dataset Health Score", f"{summary['health']['health_score']}%", "50 Verified Records")
+        st.metric("Dataset Health Score", f"{summary['health']['health_score']}%", f"{summary['total_records']} Verified Records")
     with h_col2:
         st.metric("Source Validity Rate", f"{summary['health']['source_validity_rate']}%", "100% Traceable")
     with h_col3:
-        st.metric("Analysis Latency", f"{analysis.get('latency_ms', 1.2)} ms", "Fast NLP")
+        st.metric("Analysis Latency", f"{analysis.get('latency_ms', 1.2)} ms", f"Env: {settings['app_env']}")
     with h_col4:
-        st.metric("Active Embedding Model", "all-MiniLM-L6-v2", "384 Dimensions")
+        st.metric("Active Embedding Model", live_engine["model_name"], f"{live_engine['dimensions']} Dim · {live_engine['mode']}")
 
     st.divider()
     c_btn1, c_btn2, _ = st.columns([1, 1, 3])
@@ -942,7 +1034,12 @@ elif nav_choice == "🛠️ Live System Diagnostics & Logs":
         log_lines = []
         for l in logs:
             color = "#4ADE80" if l["level"] == "INFO" else ("#F87171" if l["level"] in ["ERROR", "CRITICAL"] else "#FBBF24")
-            log_lines.append(f"<span style='color: #94A3B8;'>[{l['timestamp']}]</span> <span style='color: {color}; font-weight: bold;'>[{l['level']}]</span> <span style='color: #60A5FA;'>[{l['name']}]</span>: {l['message']}")
+            log_lines.append(
+                f"<span style='color: #94A3B8;'>[{html.escape(str(l['timestamp']))}]</span> "
+                f"<span style='color: {color}; font-weight: bold;'>[{html.escape(str(l['level']))}]</span> "
+                f"<span style='color: #60A5FA;'>[{html.escape(str(l['name']))}]</span>: "
+                f"{html.escape(str(l['message']))}"
+            )
         
         st.markdown(f"<div class='log-box'>{'<br>'.join(log_lines)}</div>", unsafe_allow_html=True)
     else:

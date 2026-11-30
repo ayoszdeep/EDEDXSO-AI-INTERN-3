@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: edxso-school-influencer-discovery
+    runtime: docker
+    plan: standard
+    healthCheckPath: /_stcore/health
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: LOG_LEVEL
+        value: INFO
+      - key: DEFAULT_TOP_K
+        value: "20"
+      - key: EMBEDDING_MODEL
+        value: sentence-transformers/all-MiniLM-L6-v2
+      - key: FEEDBACK_PATH
+        value: /app/storage/feedback.csv
+      - key: LOG_FILE_PATH
+        value: /app/storage/system_activity.log
+      - key: APP_ACCESS_CODE
+        sync: false
+    disk:
+      name: edxso-storage
+      mountPath: /app/storage
+      sizeGB: 1

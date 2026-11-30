@@ -202,11 +202,50 @@ source venv/bin/activate
 pip install -r requirements.txt
 ```
 
-### Step 4: Run the Streamlit Application
+### Step 4: Configure Environment Variables (Optional)
+```bash
+cp .env.example .env
+```
+Supported variables:
+- `APP_ENV` (`development` / `production`)
+- `LOG_LEVEL` (`INFO` / `DEBUG`)
+- `DATA_PATH` (default: `data/profiles.csv`)
+- `FEEDBACK_PATH` (default: `data/feedback.csv`)
+- `LOG_FILE_PATH` (default: `data/system_activity.log`)
+- `EMBEDDING_MODEL` (default: `sentence-transformers/all-MiniLM-L6-v2`)
+- `DEFAULT_TOP_K` (default: `20`)
+- `APP_ACCESS_CODE` (optional password gate for private deployments; leave empty for open access)
+
+### Step 5: Run the Streamlit Application
 ```bash
 streamlit run app.py
 ```
 The application will launch automatically in your browser at `http://localhost:8501`.
+
+---
+
+## 9B. Production Deployment Options
+
+### Option A: Docker / Docker Compose (Recommended)
+Includes `python:3.11-slim`, CPU-only PyTorch, pre-cached `all-MiniLM-L6-v2`, health checks (`/_stcore/health`), and persistent volume storage at `/app/storage`:
+```bash
+docker compose up --build -d
+```
+Or build and run directly:
+```bash
+docker build -t edxso-discovery .
+docker run -p 8501:8501 -v edxso_storage:/app/storage edxso-discovery
+```
+
+### Option B: Streamlit Community Cloud
+1. Connect the repository and set **Main file path** to `app.py` (root proxy) or `edxso-school-influencer-discovery/app.py`.
+2. Select **Python 3.11** (or 3.10–3.12) under Advanced Settings.
+3. Optionally configure `APP_ACCESS_CODE` in Streamlit **Secrets** (`APP_ACCESS_CODE = "your-code"`).
+
+### Option C: Render / Railway / Google Cloud Run
+- Uses the root [Dockerfile](Dockerfile) and respects injected `$PORT` automatically.
+- A ready-to-use Render blueprint is included in [render.yaml](render.yaml) with a persistent disk mounted at `/app/storage`.
+- Minimum recommended memory: **1 GB–2 GB RAM** (PyTorch + `all-MiniLM-L6-v2` + Streamlit).
 
 ---
 

@@ -6,10 +6,25 @@ Generates deterministic, evidence-backed justifications, quantitative
 score breakdowns, and side-by-side comparative matrices for each candidate.
 """
 
+import math
 from typing import Any, Dict, List, Optional
 from logger_config import setup_logger
 
 logger = setup_logger("explanations")
+
+
+def _format_experience_years(value: Any, fallback_label: str) -> str:
+    """Format experience years cleanly without displaying NaN or trailing decimals."""
+    if value is None:
+        return f"{fallback_label} Years"
+    try:
+        num = float(value)
+        if math.isnan(num):
+            return f"{fallback_label} Years"
+        return f"{int(round(num))} Years"
+    except (ValueError, TypeError):
+        cleaned = str(value).strip()
+        return f"{cleaned} Years" if cleaned else f"{fallback_label} Years"
 
 
 def generate_explanation(
@@ -115,14 +130,14 @@ def generate_explanation(
         "Dimension": ["Role Family", "Experience Years", "Multi-School Reach", "Decision Maker Reach", "Location"],
         f"Reference ({ref_name})": [
             reference_analysis.get("role_family", "N/A"),
-            f"{reference_analysis.get('experience_years') or '15+'} Years",
+            _format_experience_years(reference_analysis.get("experience_years"), "15+"),
             "Yes" if reference_analysis.get("multi_school_evidence") else "No",
             "Yes" if reference_analysis.get("decision_maker_evidence") else "No",
             reference_analysis.get("location", "N/A"),
         ],
         f"Candidate ({cand_name})": [
             cand_family or "N/A",
-            f"{candidate.get('experience_years') or 'Verified'} Years",
+            _format_experience_years(candidate.get("experience_years"), "Verified"),
             "Yes" if multi_bool is True else ("No" if multi_bool is False else "Unknown"),
             "Yes" if candidate.get("decision_maker_bool") else "Not Documented",
             candidate.get("location", "N/A"),
