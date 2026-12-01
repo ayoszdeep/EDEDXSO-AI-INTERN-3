@@ -27,7 +27,7 @@ ENV/
 env/
 
 # Streamlit
-.streamlit/
+.streamlit/secrets.toml
 
 # Testing & Cache
 .pytest_cache/
