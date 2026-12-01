@@ -108,8 +108,8 @@ This guarantees that candidates with incomplete public profiles are fairly evalu
 ### Installation
 ```bash
 # 1. Clone the repository
-git clone https://github.com/your-username/edxso-school-influencer-discovery.git
-cd edxso-school-influencer-discovery
+git clone https://github.com/ayoszdeep/EDEDXSO-AI-INTERN-3.git
+cd EDEDXSO-AI-INTERN-3
 
 # 2. Setup virtual environment
 python -m venv venv
@@ -120,7 +120,7 @@ source venv/bin/activate # On Linux/macOS
 pip install -r requirements.txt
 
 # 4. Verify test suite
-pytest tests/ -v
+python -m pytest -v
 
 # 5. Launch dashboard
 streamlit run app.py

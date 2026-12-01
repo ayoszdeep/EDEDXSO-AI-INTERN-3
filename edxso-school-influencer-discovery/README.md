@@ -182,8 +182,8 @@ Using **Dr. Amit Sharma** (Former Principal · Education Consultant · Advises S
 
 ### Step 1: Clone the Repository
 ```bash
-git clone https://github.com/your-username/edxso-school-influencer-discovery.git
-cd edxso-school-influencer-discovery
+git clone https://github.com/ayoszdeep/EDEDXSO-AI-INTERN-3.git
+cd EDEDXSO-AI-INTERN-3
 ```
 
 ### Step 2: Create and Activate Virtual Environment
@@ -208,24 +208,29 @@ streamlit run app.py
 ```
 The application will launch automatically in your browser at `http://localhost:8501`.
 
+### Free Cloud Deployment Options
+- **Hugging Face Spaces (Recommended — 16 GB free RAM):** Create a Space at `https://huggingface.co/spaces`, choose **Docker** SDK (uses the included `Dockerfile`) or **Streamlit** SDK (`app_file: app.py`), and push/connect this repository.
+- **Streamlit Community Cloud:** Sign in at `https://share.streamlit.io`, select `ayoszdeep/EDEDXSO-AI-INTERN-3`, branch `main`, and main file path `app.py`.
+
 ---
 
 ## 10. Test Suite Execution
 
-The repository includes a comprehensive 24-test suite covering dataset integrity, profile analysis, hybrid ranking, and end-to-end integration.
+The repository includes a comprehensive 28-test suite covering dataset integrity, profile analysis, structured logging, hybrid ranking, and end-to-end integration.
 
 Run all tests:
 ```bash
-pytest tests/ -v
+python -m pytest -v
 ```
 
 Expected output:
 ```
-tests/test_analyzer.py ........        [ 33%]
-tests/test_data.py .......             [ 62%]
-tests/test_integration.py .            [ 66%]
-tests/test_ranker.py ........          [100%]
-====================== 24 passed in 17.00s ======================
+tests/test_analyzer.py ........        [ 28%]
+tests/test_data.py .......             [ 53%]
+tests/test_integration.py .            [ 57%]
+tests/test_logger.py ..                [ 64%]
+tests/test_ranker.py ..........        [100%]
+====================== 28 passed ======================
 ```
 
 ---
