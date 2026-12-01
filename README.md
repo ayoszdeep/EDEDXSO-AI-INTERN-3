@@ -1,5 +1,7 @@
 # EDXSO School Influencer Discovery Tool 🎓
 
+**Live Deployed App:** https://edxso-school-influencer-discovery.streamlit.app/
+
 An AI-powered professional discovery and ranking engine designed for **EDXSO**. Given a reference school-education professional (such as a former principal turned education consultant), the system discovers, ranks, and explains **at least 20 highly relevant school influencers, directors, trustees, and consultants** across the K-12 education ecosystem.
 
 Unlike naive keyword search, this system uses **dense vector embeddings (`all-MiniLM-L6-v2`)** and a **hybrid multi-factor ranking algorithm** to identify professionals with genuine institutional leadership, multi-school network reach, and strategic advisory experience.

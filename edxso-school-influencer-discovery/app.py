@@ -80,7 +80,7 @@ st.markdown(
 
     /* Main Layout Breathing Room */
     .block-container {
-        padding-top: 2rem;
+        padding-top: 3.2rem;
         padding-bottom: 3rem;
         max-width: 1240px;
     }
@@ -178,10 +178,12 @@ st.markdown(
         background: var(--cream-card);
         border: 1px solid var(--cream-border);
         border-radius: 14px;
-        padding: 1rem 0.9rem;
+        padding: 0.9rem 0.75rem;
         text-align: center;
         min-height: 168px;
         box-shadow: 0 2px 8px rgba(45, 36, 24, 0.04);
+        overflow-wrap: break-word;
+        word-break: normal;
     }
     .step-num {
         display: inline-block;
@@ -812,14 +814,23 @@ elif nav_choice == "👤 Reference Profile Input & AI Analysis":
     analysis = st.session_state["analysis"]
 
     s1, s2, s3, s4 = st.columns(4)
-    with s1:
-        st.metric("Primary Role Family", analysis.get("role_family") or "N/A")
-    with s2:
-        st.metric("Estimated Experience", f"{analysis.get('experience_years') or '15+'} Years")
-    with s3:
-        st.metric("Data Completeness", f"{analysis.get('completeness_score', 95.0)}%")
-    with s4:
-        st.metric("Analysis Speed", f"{analysis.get('latency_ms', 1.2)} ms")
+    signal_cards = [
+        ("Primary Role Family", analysis.get("role_family") or "N/A", "#B45309"),
+        ("Estimated Experience", f"{analysis.get('experience_years') or '15+'} Years", "#261F18"),
+        ("Data Completeness", f"{analysis.get('completeness_score', 95.0)}%", "#1E6B52"),
+        ("Analysis Speed", f"{analysis.get('latency_ms', 1.2)} ms", "#261F18"),
+    ]
+    for col_sig, (lbl, val, val_color) in zip([s1, s2, s3, s4], signal_cards):
+        with col_sig:
+            st.markdown(
+                f"""
+                <div class="metric-card" style="padding: 0.95rem 0.85rem;">
+                    <div class="metric-label" style="margin-top: 0;">{_esc(lbl)}</div>
+                    <div style="font-size: 1.15rem; font-weight: 800; color: {val_color}; margin-top: 0.35rem; line-height: 1.25;">{_esc(val)}</div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
 
     col_a1, col_a2 = st.columns([1.2, 1])
     with col_a1:
@@ -998,7 +1009,7 @@ elif nav_choice == "🔍 Discovered Influencers (Top 20+)":
 
     display_candidates = filtered_results[:top_k]
 
-    res_info_col, export_col = st.columns([2.5, 1])
+    res_info_col, export_col = st.columns([2.1, 1.3])
     with res_info_col:
         st.markdown(
             f"**Showing {len(display_candidates)} of {len(ranked_candidates)} eligible influencers** "
